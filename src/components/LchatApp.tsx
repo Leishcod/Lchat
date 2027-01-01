@@ -29,6 +29,30 @@ function formatTimeNow(): string {
   });
 }
 
+function renderInlineTokens(text: string) {
+  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return tokens.map((token, idx) => {
+    if (token.startsWith('**') && token.endsWith('**')) {
+      return (
+        <strong key={idx} className="font-semibold text-ink">
+          {token.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (token.startsWith('`') && token.endsWith('`')) {
+      return (
+        <code
+          key={idx}
+          className="rounded-md bg-recess/80 px-1.5 py-0.5 font-mono text-[12.5px] text-signal"
+        >
+          {token.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={idx}>{token}</span>;
+  });
+}
+
 function renderFormattedText(text: string) {
   return text.split('\n').map((line, lineIdx) => {
     const trimmed = line.trim();
@@ -36,31 +60,21 @@ function renderFormattedText(text: string) {
       return <div key={lineIdx} className="h-2.5" />;
     }
 
-    const tokens = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-    const rendered = tokens.map((token, idx) => {
-      if (token.startsWith('**') && token.endsWith('**')) {
-        return (
-          <strong key={idx} className="font-semibold text-ink">
-            {token.slice(2, -2)}
-          </strong>
-        );
-      }
-      if (token.startsWith('`') && token.endsWith('`')) {
-        return (
-          <code
-            key={idx}
-            className="rounded-md bg-recess/80 px-1.5 py-0.5 font-mono text-[12.5px] text-signal"
-          >
-            {token.slice(1, -1)}
-          </code>
-        );
-      }
-      return <span key={idx}>{token}</span>;
-    });
+    const bulletMatch = trimmed.match(/^[*-]\s+(.*)$/);
+    if (bulletMatch) {
+      return (
+        <div key={lineIdx} className="flex items-start gap-2.5 pl-1">
+          <span className="mt-[11px] h-1.5 w-1.5 shrink-0 rounded-full bg-signal/80" />
+          <p className="text-[15px] leading-7 text-ink/90">
+            {renderInlineTokens(bulletMatch[1])}
+          </p>
+        </div>
+      );
+    }
 
     return (
       <p key={lineIdx} className="text-[15px] leading-7 text-ink/90">
-        {rendered}
+        {renderInlineTokens(line)}
       </p>
     );
   });

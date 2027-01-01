@@ -5,60 +5,84 @@ export const ACTIVE_SESSION_KEY = 'lchat.active_session.v1';
 
 export const MODELS: ModelConfig[] = [
   {
-    id: 'gemini-2.5-flash',
-    name: 'Gemini 2.5 Flash',
+    id: 'gemini-3.5-flash-lite',
+    name: 'Gemini 3.5 Flash-Lite',
+    provider: 'google',
+    providerLabel: 'Google AI · 500/día gratis',
+    contextWindow: '1M ctx',
+    badge: 'FREE',
+  },
+  {
+    id: 'gemini-helium',
+    name: 'Gemini Helium',
+    provider: 'google',
+    providerLabel: 'Google AI · 20/día gratis',
+    contextWindow: '1M ctx',
+    badge: 'FREE',
+  },
+  {
+    id: 'gemini-3.6-flash',
+    name: 'Gemini 3.6 Flash',
     provider: 'google',
     providerLabel: 'Google AI',
     contextWindow: '1M ctx',
-    badge: 'FAST',
+    badge: 'FLASH',
   },
   {
-    id: 'gemini-2.5-pro',
-    name: 'Gemini 2.5 Pro',
+    id: 'gemini-3.1-pro',
+    name: 'Gemini 3.1 Pro',
     provider: 'google',
     providerLabel: 'Google AI',
     contextWindow: '1M ctx',
     badge: 'PRO',
   },
   {
-    id: 'claude-3.7-sonnet',
-    name: 'Claude 3.7 Sonnet',
+    id: 'claude-sonnet-5-6',
+    name: 'Claude Sonnet 5.6',
     provider: 'anthropic',
     providerLabel: 'Anthropic',
-    contextWindow: '200K ctx',
-    badge: 'REASONING',
-  },
-  {
-    id: 'claude-3.5-haiku',
-    name: 'Claude 3.5 Haiku',
-    provider: 'anthropic',
-    providerLabel: 'Anthropic',
-    contextWindow: '200K ctx',
-    badge: 'LIGHT',
-  },
-  {
-    id: 'gpt-4o',
-    name: 'GPT-4o',
-    provider: 'openai',
-    providerLabel: 'OpenAI',
-    contextWindow: '128K ctx',
-    badge: 'FLAGSHIP',
-  },
-  {
-    id: 'gpt-4o-mini',
-    name: 'GPT-4o Mini',
-    provider: 'openai',
-    providerLabel: 'OpenAI',
-    contextWindow: '128K ctx',
+    contextWindow: '1M ctx',
     badge: 'BALANCED',
   },
   {
-    id: 'o3-mini',
-    name: 'OpenAI o3-mini',
+    id: 'claude-opus-5-6',
+    name: 'Claude Opus 5.6',
+    provider: 'anthropic',
+    providerLabel: 'Anthropic',
+    contextWindow: '1M ctx',
+    badge: 'FLAGSHIP',
+  },
+  {
+    id: 'claude-haiku-5-5',
+    name: 'Claude Haiku 5.5',
+    provider: 'anthropic',
+    providerLabel: 'Anthropic',
+    contextWindow: '1M ctx',
+    badge: 'LIGHT',
+  },
+  {
+    id: 'gpt-6.2-sol',
+    name: 'GPT-6.2 Sol',
     provider: 'openai',
     providerLabel: 'OpenAI',
-    contextWindow: '200K ctx',
-    badge: 'THINKING',
+    contextWindow: '256K ctx',
+    badge: 'DEFAULT',
+  },
+  {
+    id: 'gpt-6.3-astra',
+    name: 'GPT-6.3 Astra',
+    provider: 'openai',
+    providerLabel: 'OpenAI',
+    contextWindow: '256K ctx',
+    badge: 'REASONING',
+  },
+  {
+    id: 'gpt-6-luna',
+    name: 'GPT-6 Luna',
+    provider: 'openai',
+    providerLabel: 'OpenAI',
+    contextWindow: '128K ctx',
+    badge: 'FAST',
   },
   {
     id: 'deepseek-r1',
@@ -85,16 +109,16 @@ export const MODELS: ModelConfig[] = [
     badge: 'EU',
   },
   {
-    id: 'llama-3.3-70b',
-    name: 'Llama 3.3 70B (Ollama)',
+    id: 'llama3.2',
+    name: 'Llama 3.2 (Ollama)',
     provider: 'ollama',
     providerLabel: 'Local · Ollama',
     contextWindow: '128K ctx',
     badge: 'LOCAL',
   },
   {
-    id: 'qwen-2.5-32b',
-    name: 'Qwen 2.5 32B (Ollama)',
+    id: 'qwen2.5:7b',
+    name: 'Qwen 2.5 (Ollama)',
     provider: 'ollama',
     providerLabel: 'Local · Ollama',
     contextWindow: '128K ctx',
@@ -119,12 +143,19 @@ export function loadStoredSessions(): { sessions: ChatSession[]; activeId: strin
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ChatSession[];
     if (!Array.isArray(parsed) || parsed.length === 0) return null;
+
+    const validIds = new Set(MODELS.map((m) => m.id));
+    const migrated = parsed.map((s) => ({
+      ...s,
+      modelId: validIds.has(s.modelId) ? s.modelId : MODELS[0].id,
+    }));
+
     const storedActive = window.localStorage.getItem(ACTIVE_SESSION_KEY);
     const activeId =
-      storedActive && parsed.some((s) => s.id === storedActive)
+      storedActive && migrated.some((s) => s.id === storedActive)
         ? storedActive
-        : parsed[0].id;
-    return { sessions: parsed, activeId };
+        : migrated[0].id;
+    return { sessions: migrated, activeId };
   } catch {
     return null;
   }

@@ -28,7 +28,7 @@ interface RequestBody {
 export const POST: APIRoute = async ({ request }) => {
   try {
     const body = (await request.json()) as RequestBody;
-    const modelId = body.modelId ?? 'gemini-2.5-flash';
+    const modelId = body.modelId ?? 'gemini-3.5-flash-lite';
     const provider = body.provider ?? 'google';
     const systemPrompt = body.systemPrompt?.trim() || DEFAULT_SYSTEM_PROMPT;
     const messages = Array.isArray(body.messages) ? body.messages : [];
@@ -53,6 +53,9 @@ export const POST: APIRoute = async ({ request }) => {
                 role: m.role === 'assistant' ? 'model' : 'user',
                 parts: [{ text: m.content }],
               })),
+              generationConfig: {
+                maxOutputTokens: 4096,
+              },
             }),
           }
         );
@@ -65,8 +68,18 @@ export const POST: APIRoute = async ({ request }) => {
           );
         }
 
+        const parts = (data?.candidates?.[0]?.content?.parts ?? []) as Array<{
+          text?: string;
+          thought?: boolean;
+        }>;
+        const visibleParts = parts
+          .filter((p) => typeof p.text === 'string' && !p.thought)
+          .map((p) => p.text as string);
+        const allParts = parts
+          .filter((p) => typeof p.text === 'string')
+          .map((p) => p.text as string);
         const reply =
-          data?.candidates?.[0]?.content?.parts?.[0]?.text ??
+          (visibleParts.length > 0 ? visibleParts : allParts).join('').trim() ||
           'El modelo no devolvió texto.';
         return jsonResponse({ reply, mode: 'live' });
       }
