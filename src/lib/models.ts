@@ -1,7 +1,15 @@
-import type { ChatSession, ModelConfig } from './types';
+import { DEFAULT_SYSTEM_PROMPT } from './systemPrompt';
+import type { ChatSession, ChatSettings, ModelConfig, ToolId } from './types';
 
 export const STORAGE_KEY = 'lchat.sessions.v1';
 export const ACTIVE_SESSION_KEY = 'lchat.active_session.v1';
+export const SETTINGS_STORAGE_KEY = 'lchat.settings.v1';
+
+export const DEFAULT_SETTINGS: ChatSettings = {
+  systemPrompt: DEFAULT_SYSTEM_PROMPT,
+  temperature: 0.7,
+  enabledTools: ['fecha_hora', 'calculadora'],
+};
 
 export const MODELS: ModelConfig[] = [
   {
@@ -178,5 +186,41 @@ export function clearStoredHistory(): void {
     window.localStorage.removeItem(ACTIVE_SESSION_KEY);
   } catch {
     // Ignore storage errors
+  }
+}
+
+export function loadStoredSettings(): ChatSettings {
+  if (typeof window === 'undefined') return DEFAULT_SETTINGS;
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<ChatSettings>;
+    const validTools: ToolId[] = ['fecha_hora', 'calculadora'];
+    const enabledTools = Array.isArray(parsed.enabledTools)
+      ? parsed.enabledTools.filter((t): t is ToolId => validTools.includes(t as ToolId))
+      : DEFAULT_SETTINGS.enabledTools;
+
+    return {
+      systemPrompt:
+        typeof parsed.systemPrompt === 'string' && parsed.systemPrompt.trim()
+          ? parsed.systemPrompt
+          : DEFAULT_SYSTEM_PROMPT,
+      temperature:
+        typeof parsed.temperature === 'number' && Number.isFinite(parsed.temperature)
+          ? Math.min(1.5, Math.max(0, parsed.temperature))
+          : DEFAULT_SETTINGS.temperature,
+      enabledTools,
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function saveStoredSettings(settings: ChatSettings): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota errors
   }
 }

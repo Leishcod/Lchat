@@ -1,15 +1,25 @@
-import type { ChatMessage, ProviderId } from './types';
+import type {
+  ChatMessage,
+  MessageUsage,
+  ProviderId,
+  ToolId,
+  ToolTraceEntry,
+} from './types';
 
 export interface ChatCompletionRequest {
   modelId: string;
   provider: ProviderId;
   systemPrompt: string;
+  temperature: number;
+  enabledTools: ToolId[];
   messages: Pick<ChatMessage, 'role' | 'content'>[];
 }
 
 export interface ChatCompletionResponse {
   reply: string;
   mode: 'live' | 'mock';
+  toolTrace?: ToolTraceEntry[];
+  usage?: MessageUsage;
 }
 
 export async function sendChatCompletion(
@@ -22,7 +32,7 @@ export async function sendChatCompletion(
   });
 
   if (!response.ok) {
-    const err = await response.json().catch(() => ({ error: 'Error desconocido' }));
+    const err = (await response.json().catch(() => ({}))) as { error?: string };
     throw new Error(err.error || `HTTP ${response.status}`);
   }
 

@@ -6,6 +6,34 @@ export type ProviderId =
   | 'ollama'
   | 'mistral';
 
+export type ToolId = 'fecha_hora' | 'calculadora';
+
+export interface ToolDefinition {
+  id: ToolId;
+  name: string;
+  description: string;
+}
+
+export interface ToolTraceEntry {
+  name: string;
+  args: Record<string, unknown>;
+  result: Record<string, unknown>;
+  durationMs: number;
+}
+
+export interface MessageUsage {
+  promptTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  durationMs: number;
+}
+
+export interface ChatSettings {
+  systemPrompt: string;
+  temperature: number;
+  enabledTools: ToolId[];
+}
+
 export interface ModelConfig {
   id: string;
   name: string;
@@ -21,6 +49,8 @@ export interface ChatMessage {
   content: string;
   timestamp: string;
   modelId?: string;
+  toolTrace?: ToolTraceEntry[];
+  usage?: MessageUsage;
 }
 
 export interface ChatSession {

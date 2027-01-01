@@ -3,24 +3,30 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
+  ChevronRight,
   Copy,
   Menu,
   MessageSquare,
   Pencil,
+  Settings,
   SquarePen,
   Trash2,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
+  DEFAULT_SETTINGS,
   MODELS,
   clearStoredHistory,
   createSession,
   loadStoredSessions,
+  loadStoredSettings,
   saveStoredSessions,
+  saveStoredSettings,
 } from '../lib/models';
 import { sendChatCompletion } from '../lib/chatClient';
-import { DEFAULT_SYSTEM_PROMPT } from '../lib/systemPrompt';
-import type { ChatMessage, ChatSession } from '../lib/types';
+import type { ChatMessage, ChatSession, ChatSettings, ToolTraceEntry } from '../lib/types';
+import { SettingsModal } from './SettingsModal';
 
 function formatTimeNow(): string {
   return new Date().toLocaleTimeString('es-PE', {
@@ -80,9 +86,69 @@ function renderFormattedText(text: string) {
   });
 }
 
+function formatDuration(ms: number): string {
+  if (ms < 1000) return `${ms}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function CollapsibleToolTrace({ entries }: { entries: ToolTraceEntry[] }) {
+  const [open, setOpen] = useState(false);
+  const label =
+    entries.length === 1
+      ? 'Usó 1 herramienta'
+      : `Usó ${entries.length} herramientas`;
+
+  return (
+    <div className="mb-1.5 pl-4">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-1.5 rounded-full bg-paper/90 px-2.5 py-1 text-[11px] font-medium text-ink-muted ring-1 ring-hairline/90 transition-colors hover:bg-recess/70 hover:text-ink"
+      >
+        <Wrench className="h-3 w-3 text-signal" />
+        <span>{label}</span>
+        {open ? (
+          <ChevronDown className="h-3 w-3 opacity-70" />
+        ) : (
+          <ChevronRight className="h-3 w-3 opacity-70" />
+        )}
+      </button>
+
+      {open && (
+        <div className="mt-2 space-y-2 rounded-2xl bg-paper/80 p-3 ring-1 ring-hairline/80">
+          {entries.map((entry, idx) => (
+            <div
+              key={`${entry.name}-${idx}`}
+              className="space-y-1.5 border-b border-hairline/60 pb-2 last:border-b-0 last:pb-0"
+            >
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-mono font-semibold text-ink">
+                  {entry.name}
+                </span>
+                <span className="font-mono text-[10px] text-ink-subtle">
+                  {formatDuration(entry.durationMs)}
+                </span>
+              </div>
+              <pre className="overflow-x-auto rounded-xl bg-white/80 p-2 font-mono text-[11px] leading-relaxed text-ink-muted ring-1 ring-hairline/60">
+                {JSON.stringify(
+                  { entrada: entry.args, salida: entry.result },
+                  null,
+                  2
+                )}
+              </pre>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function LchatApp() {
   const [sessions, setSessions] = useState<ChatSession[]>(() => [createSession()]);
   const [activeId, setActiveId] = useState<string>(() => sessions[0]?.id ?? '');
+  const [settings, setSettings] = useState<ChatSettings>(DEFAULT_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   const [draft, setDraft] = useState('');
@@ -111,6 +177,7 @@ export function LchatApp() {
       setSessions(stored.sessions);
       setActiveId(stored.activeId);
     }
+    setSettings(loadStoredSettings());
     setHydrated(true);
   }, []);
 
@@ -119,6 +186,11 @@ export function LchatApp() {
     if (!hydrated) return;
     saveStoredSessions(sessions, activeId);
   }, [sessions, activeId, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    saveStoredSettings(settings);
+  }, [settings, hydrated]);
 
   const activeSession = sessions.find((s) => s.id === activeId) ?? sessions[0];
   const activeModel = MODELS.find((m) => m.id === activeSession.modelId) ?? MODELS[0];
@@ -238,10 +310,12 @@ export function LchatApp() {
 
     setIsTyping(true);
     try {
-      const { reply } = await sendChatCompletion({
+      const { reply, toolTrace, usage } = await sendChatCompletion({
         modelId: currentModel.id,
         provider: currentModel.provider,
-        systemPrompt: DEFAULT_SYSTEM_PROMPT,
+        systemPrompt: settings.systemPrompt,
+        temperature: settings.temperature,
+        enabledTools: settings.enabledTools,
         messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
       });
 
@@ -251,6 +325,8 @@ export function LchatApp() {
         timestamp: formatTimeNow(),
         modelId: currentModel.id,
         content: reply,
+        toolTrace,
+        usage,
       };
 
       patchActiveSession((s) => ({
@@ -618,18 +694,34 @@ export function LchatApp() {
             </div>
           </div>
 
-          {/* Active Session Title (clickable to rename) */}
-          {!isEmptyChat && (
+          <div className="flex items-center gap-2">
+            {/* Active Session Title (clickable to rename) */}
+            {!isEmptyChat && (
+              <button
+                type="button"
+                onClick={() => startRenaming(activeSession)}
+                className="hidden max-w-[240px] items-center gap-1.5 truncate rounded-full px-3 py-1 text-xs font-medium text-ink-muted transition-colors hover:bg-recess/60 hover:text-ink sm:flex"
+                title="Clic para renombrar sesión"
+              >
+                <span className="truncate">{activeSession.title}</span>
+                <Pencil className="h-3 w-3 shrink-0 opacity-60" />
+              </button>
+            )}
+
+            {/* Discrete Settings Button (closed by default) */}
             <button
               type="button"
-              onClick={() => startRenaming(activeSession)}
-              className="hidden max-w-[260px] items-center gap-1.5 truncate rounded-full px-3 py-1 text-xs font-medium text-ink-muted transition-colors hover:bg-recess/60 hover:text-ink sm:flex"
-              title="Clic para renombrar sesión"
+              onClick={() => setSettingsOpen(true)}
+              className="relative flex h-8 w-8 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-recess/70 hover:text-ink"
+              title="Ajustes del asistente"
+              aria-label="Abrir ajustes"
             >
-              <span className="truncate">{activeSession.title}</span>
-              <Pencil className="h-3 w-3 shrink-0 opacity-60" />
+              <Settings className="h-4 w-4" />
+              {settings.enabledTools.length > 0 && (
+                <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-signal" />
+              )}
             </button>
-          )}
+          </div>
         </header>
 
         {/* BODY: Centered Hero Empty State OR Flowing Conversation */}
@@ -706,9 +798,22 @@ export function LchatApp() {
                         </button>
                       </div>
 
+                      {msg.toolTrace && msg.toolTrace.length > 0 && (
+                        <CollapsibleToolTrace entries={msg.toolTrace} />
+                      )}
+
                       <div className="space-y-1.5 pl-4">
                         {renderFormattedText(msg.content)}
                       </div>
+
+                      {msg.usage && (
+                        <div
+                          className="pl-4 font-mono text-[10.5px] text-ink-subtle"
+                          title={`Entrada: ${msg.usage.promptTokens} tokens · Salida: ${msg.usage.outputTokens} tokens`}
+                        >
+                          {msg.usage.totalTokens} tokens · {formatDuration(msg.usage.durationMs)}
+                        </div>
+                      )}
                     </article>
                   );
                 })}
@@ -731,6 +836,13 @@ export function LchatApp() {
           </>
         )}
       </main>
+
+      <SettingsModal
+        open={settingsOpen}
+        settings={settings}
+        onChange={setSettings}
+        onClose={() => setSettingsOpen(false)}
+      />
     </div>
   );
 }
