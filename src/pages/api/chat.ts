@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { loadKnowledgeBase } from '../../lib/kb';
 import { DEFAULT_SYSTEM_PROMPT } from '../../lib/systemPrompt';
 import type { ProviderId } from '../../lib/types';
 
@@ -30,7 +31,11 @@ export const POST: APIRoute = async ({ request }) => {
     const body = (await request.json()) as RequestBody;
     const modelId = body.modelId ?? 'gemini-3.5-flash-lite';
     const provider = body.provider ?? 'google';
-    const systemPrompt = body.systemPrompt?.trim() || DEFAULT_SYSTEM_PROMPT;
+    const baseSystemPrompt = body.systemPrompt?.trim() || DEFAULT_SYSTEM_PROMPT;
+    const kbContext = loadKnowledgeBase();
+    const systemPrompt = kbContext
+      ? `${baseSystemPrompt}\n\n---\nBase de conocimientos local (úsalas como fuente de verdad cuando aplique):\n${kbContext}`
+      : baseSystemPrompt;
     const messages = Array.isArray(body.messages) ? body.messages : [];
     const lastUserMessage = messages[messages.length - 1]?.content ?? '';
 
