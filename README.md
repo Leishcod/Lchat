@@ -6,7 +6,7 @@
 
 ## Stack tecnológico
 
-- **Astro 5** — estructura base y build estático
+- **Astro 7** — estructura base y build estático
 - **React 19** — interactividad de la interfaz de chat
 - **Tailwind CSS v4** — sistema de diseño cálido/editorial
 - **Lucide React** — iconografía

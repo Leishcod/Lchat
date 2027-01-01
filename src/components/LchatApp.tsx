@@ -18,6 +18,8 @@ import {
   loadStoredSessions,
   saveStoredSessions,
 } from '../lib/models';
+import { sendChatCompletion } from '../lib/chatClient';
+import { DEFAULT_SYSTEM_PROMPT } from '../lib/systemPrompt';
 import type { ChatMessage, ChatSession } from '../lib/types';
 
 function formatTimeNow(): string {
@@ -207,6 +209,7 @@ export function LchatApp() {
     };
 
     const currentModel = activeModel;
+    const nextMessages = [...activeSession.messages, userMessage];
     setDraft('');
 
     patchActiveSession((s) => ({
@@ -216,26 +219,49 @@ export function LchatApp() {
         s.messages.length === 0 && s.title === 'Nuevo chat'
           ? text.slice(0, 36) + (text.length > 36 ? '…' : '')
           : s.title,
-      messages: [...s.messages, userMessage],
+      messages: nextMessages,
     }));
 
     setIsTyping(true);
-    await new Promise((r) => setTimeout(r, 380));
+    try {
+      const { reply } = await sendChatCompletion({
+        modelId: currentModel.id,
+        provider: currentModel.provider,
+        systemPrompt: DEFAULT_SYSTEM_PROMPT,
+        messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
+      });
 
-    const replyMessage: ChatMessage = {
-      id: `ast-${Date.now()}`,
-      role: 'assistant',
-      timestamp: formatTimeNow(),
-      modelId: currentModel.id,
-      content: `Vista previa frontend usando **${currentModel.name}** (${currentModel.providerLabel}).\n\nMensaje recibido: "${text}"`,
-    };
+      const replyMessage: ChatMessage = {
+        id: `ast-${Date.now()}`,
+        role: 'assistant',
+        timestamp: formatTimeNow(),
+        modelId: currentModel.id,
+        content: reply,
+      };
 
-    patchActiveSession((s) => ({
-      ...s,
-      updatedAt: formatTimeNow(),
-      messages: [...s.messages, replyMessage],
-    }));
-    setIsTyping(false);
+      patchActiveSession((s) => ({
+        ...s,
+        updatedAt: formatTimeNow(),
+        messages: [...s.messages, replyMessage],
+      }));
+    } catch (error) {
+      const errorText =
+        error instanceof Error ? error.message : 'No se pudo conectar con /api/chat.';
+      const errorMessage: ChatMessage = {
+        id: `err-${Date.now()}`,
+        role: 'assistant',
+        timestamp: formatTimeNow(),
+        modelId: currentModel.id,
+        content: `**Error al consultar ${currentModel.name}:** ${errorText}`,
+      };
+      patchActiveSession((s) => ({
+        ...s,
+        updatedAt: formatTimeNow(),
+        messages: [...s.messages, errorMessage],
+      }));
+    } finally {
+      setIsTyping(false);
+    }
   }
 
   const composerElement = (
@@ -283,7 +309,7 @@ export function LchatApp() {
 
       {/* LEFT SIDEBAR — Clean Translucent Warm Rail */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[272px] shrink-0 flex-col bg-paper px-3 py-3 transition-transform duration-200 lg:static lg:translate-x-0 lg:px-1 lg:py-1 ${
+        className={`fixed inset-y-0 left-0 z-40 flex h-full min-h-0 w-[272px] shrink-0 flex-col bg-paper px-3 py-3 transition-transform duration-200 lg:static lg:translate-x-0 lg:px-1 lg:py-1 ${
           leftOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
         }`}
       >
@@ -453,7 +479,7 @@ export function LchatApp() {
         </div>
 
         {/* Bottom Storage Clear Control */}
-        <div className="mt-2 border-t border-hairline/80 px-1 pt-2.5">
+        <div className="mt-2 shrink-0 border-t border-hairline/80 px-1 pt-2.5 pb-1">
           {confirmClear ? (
             <div className="rounded-xl bg-card p-2.5 ring-1 ring-hairline">
               <p className="text-[11px] font-medium text-ink">
